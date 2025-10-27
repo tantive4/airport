@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Aviation Weather Dashboard</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: #f4f4f9;
+            color: #333;
+            padding: 20px;
+            margin: 0;
+        }
+        h1 {
+            color: #1a237e;
+            margin: 0;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+            background-color: #ffffff;
+            margin-top: 20px; /* Add space below tags */
+        }
+        th, td {
+            padding: 12px 15px;
+            border: 1px solid #ddd;
+            text-align: left;
+        }
+        th {
+            background-color: #3949ab;
+            color: white;
+            text-transform: uppercase;
+            font-size: 0.85em;
+        }
+        tr:nth-child(even) {
+            background-color: #f9f9f9;
+        }
+        td:first-child {
+            font-weight: bold;
+            color: #1a237e;
+        }
+        code {
+            font-family: "Courier New", Courier, monospace;
+            background-color: #eee;
+            padding: 2px 4px;
+            border-radius: 4px;
+            white-space: pre-wrap;
+            word-break: break-all;
+        }
+        .status-cell {
+            text-align: center;
+            font-style: italic;
+            color: #777;
+        }
+        
+        .header-container {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px; /* Increased margin */
+            flex-wrap: wrap;
+            gap: 10px;
+        }
+
+        /* New styles for airport tags container */
+        #airport-tags-container {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 10px;
+            padding: 10px;
+            background-color: #fff;
+            border-radius: 8px;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+            border: 1px solid #ddd;
+        }
+
+        /* Style for individual airport tags */
+        .airport-tag {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            background-color: #3949ab;
+            color: white;
+            font-weight: bold;
+            padding: 8px 12px;
+            border-radius: 20px; /* Pill shape */
+            font-size: 0.9em;
+        }
+
+        /* Style for the 'X' remove button */
+        .remove-tag {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 18px;
+            height: 18px;
+            background-color: rgba(255, 255, 255, 0.2);
+            color: white;
+            border-radius: 50%;
+            cursor: pointer;
+            font-size: 0.9em;
+            line-height: 1;
+            transition: background-color 0.2s;
+        }
+        .remove-tag:hover {
+            background-color: rgba(255, 255, 255, 0.4);
+        }
+
+        /* Style for the new 'ADD AIRPORT' input */
+        #add-airport-input {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            font-size: 0.9em;
+            font-weight: bold;
+            color: #777;
+            padding: 8px 12px;
+            border: 2px dashed #ccc;
+            border-radius: 20px; /* Pill shape */
+            background-color: transparent;
+            outline: none;
+            transition: border-color 0.2s, color 0.2s;
+            width: 100px; /* Give it a default width */
+        }
+        #add-airport-input::placeholder {
+            color: #999;
+            font-weight: bold;
+        }
+        #add-airport-input:focus {
+            color: #333;
+            border-color: #3949ab;
+        }
+        
+        button {
+            padding: 10px 15px;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            font-size: 1em;
+            font-weight: bold;
+            color: white;
+            background-color: #3949ab;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            transition: background-color 0.2s;
+            white-space: nowrap;
+        }
+        button:hover {
+            background-color: #1a237e;
+        }
+        #reload-button {
+            background-color: #5c6bc0;
+            min-width: 140px;
+            text-align: center;
+        }
+        #reload-button:hover {
+            background-color: #3949ab;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="header-container">
+        <h1>Aviation Weather Dashboard</h1>
+        <button id="reload-button">Reload (15:00)</button>
+    </div>
+
+    <!-- Container for airport tags and the new input -->
+    <div id="airport-tags-container">
+        <!-- Tags will be dynamically added here -->
+    </div>
+
+    <table id="weather-table">
+        <thead>
+            <tr>
+                <th>Airport (ICAO)</th>
+                <th>METAR</th>
+                <th>TAF</th>
+            </tr>
+        </thead>
+        <tbody id="weather-data">
+            <!-- Data will be loaded here by JavaScript -->
+        </tbody>
+    </table>
+
+    <!-- TAF Parsing Script (unchanged) -->
+    <script>
+        function parseTaf(rawTaf) {
+            if (!rawTaf) {
+                return "";
+            }
+            const mainRegex = /(?=FM|BECMG|TEMPO)/g;
+            const txTnRegex = / (TX|TN)/;
+            const match = rawTaf.match(txTnRegex);
+            let allParts = [];
+            if (match && match.index !== undefined) {
+                const splitIndex = match.index + 1; 
+                const beforeTxTn = rawTaf.substring(0, splitIndex);
+                const afterTxTn = rawTaf.substring(splitIndex);
+                const parts1 = beforeTxTn.split(mainRegex);
+                const parts2 = afterTxTn.split(mainRegex);
+                allParts = [...parts1, ...parts2];
+            } else {
+                allParts = rawTaf.split(mainRegex);
+            }
+            const formattedTaf = allParts
+                .map(part => part.trim())
+                .filter(part => part.length > 0)
+                .join('\n');
+            return formattedTaf;
+        }
+    </script>
+    
+    <!-- METAR Parsing Script (unchanged) -->
+    <script>
+        function parseMETAR(rawMetar) {
+            if (!rawMetar) {
+                return "";
+            }
+            const regex = /(?=TEMPO|RMK)/g;
+            const parts = rawMetar.split(regex);
+            const formattedMetar = parts
+                .map(part => part.trim())
+                .filter(part => part.length > 0)
+                .join('\n');
+            return formattedMetar;
+        }
+    </script>
+    
+    <!-- Main Application Logic (Modified) -->
+    <script>
+        // ---------------------------------------------------------------
+        // 1. CONFIGURATION
+        // ---------------------------------------------------------------
+        
+        // !!! IMPORTANT: You must get your own API key from checkwx.com
+        const apiKey = '3c16d78ed9e54129a664101430a05678'; // <-- PASTE YOUR KEY
+        
+        // Airport list is now empty by default
+        const airportICAOs = [];
+
+        // ---------------------------------------------------------------
+        // 2. DOM REFERENCES
+        // ---------------------------------------------------------------
+        const tableBody = document.getElementById('weather-data');
+        const tagsContainer = document.getElementById('airport-tags-container');
+        let reloadButton; // Will be assigned in DOMContentLoaded
+        // Note: addAirportInput is now dynamically created
+
+        // ---------------------------------------------------------------
+        // 3. API FETCH FUNCTION
+        // ---------------------------------------------------------------
+        async function fetchWeatherData() {
+            console.log("Fetching new weather data...");
+            
+            tableBody.innerHTML = ''; // Clear old data
+
+            // If no airports, show message and return
+            if (airportICAOs.length === 0) {
+                const emptyRow = tableBody.insertRow();
+                const emptyCell = emptyRow.insertCell();
+                emptyCell.colSpan = 3;
+                emptyCell.textContent = 'No airports added. Add an airport above to see weather data.';
+                emptyCell.classList.add('status-cell');
+                return;
+            }
+
+            // Show loading message
+            const loadingRow = tableBody.insertRow();
+            const loadingCell = loadingRow.insertCell();
+            loadingCell.colSpan = 3;
+            loadingCell.textContent = 'Loading weather data...';
+            loadingCell.classList.add('status-cell');
+
+            const myHeaders = new Headers();
+            myHeaders.append("X-API-Key", apiKey);
+            
+            const requestOptions = {
+                method: 'GET',
+                headers: myHeaders,
+                redirect: 'follow'
+            };
+
+            let loadingRowRemoved = false;
+
+            for (const icao of airportICAOs) {
+                try {
+                    const metarUrl = `https://api.checkwx.com/metar/${icao}/decoded`;
+                    const tafUrl = `https://api.checkwx.com/taf/${icao}/decoded`;
+
+                    const [metarResponse, tafResponse] = await Promise.all([
+                        fetch(metarUrl, requestOptions),
+                        fetch(tafUrl, requestOptions)
+                    ]);
+
+                    if (!metarResponse.ok || !tafResponse.ok) {
+                        let errorMsg = `Error fetching data for ${icao}.`;
+                        if (metarResponse.status === 401 || tafResponse.status === 401) {
+                            errorMsg = `API Key is invalid or unauthorized for ${icao}.`;
+                        } else if (metarResponse.status === 429 || tafResponse.status === 429) {
+                            errorMsg = `API rate limit exceeded for ${icao}.`;
+                        }
+                        console.error(errorMsg);
+                        updateTableWithRow(icao, 'Error', 'Error', !loadingRowRemoved);
+                        loadingRowRemoved = true;
+                        continue;
+                    }
+
+                    const metarJson = await metarResponse.json();
+                    const tafJson = await tafResponse.json();
+
+                    const metarText = metarJson.data?.[0]?.raw_text || 'N/A';
+                    const tafText = tafJson.data?.[0]?.raw_text || 'N/A';
+                    
+                    updateTableWithRow(icao, parseMETAR(metarText), parseTaf(tafText), !loadingRowRemoved);
+                    loadingRowRemoved = true; 
+
+                } catch (error) {
+                    console.error(`Failed to process data for ${icao}:`, error);
+                    updateTableWithRow(icao, 'Failed to load', 'Failed to load', !loadingRowRemoved);
+                    loadingRowRemoved = true;
+                }
+            }
+            
+            if (!loadingRowRemoved && tableBody.rows[0]?.cells[0]?.colSpan === 3) {
+                tableBody.deleteRow(0);
+            }
+        }
+
+        /**
+         * Helper function to add or update rows in the table
+         */
+        function updateTableWithRow(icao, metarText, tafText, isFirstRow = false) {
+            if (isFirstRow && tableBody.rows[0]?.cells[0]?.colSpan === 3) {
+                tableBody.deleteRow(0);
+            }
+
+            const row = tableBody.insertRow();
+            row.insertCell(0).textContent = icao;
+            row.insertCell(1).innerHTML = `<code>${metarText}</code>`;
+            row.insertCell(2).innerHTML = `<code>${tafText}</code>`;
+        }
+
+        // ---------------------------------------------------------------
+        // 4. STATE AND CONSTANTS
+        // ---------------------------------------------------------------
+        const refreshIntervalMs = 900000; // 15 minutes
+        let refreshIntervalId = null;
+        let countdownIntervalId = null;
+        let nextRefreshTime = null;
+
+        // ---------------------------------------------------------------
+        // 5. TIMER AND EVENT HANDLER FUNCTIONS
+        // ---------------------------------------------------------------
+
+        function updateCountdown() {
+            if (!nextRefreshTime || !reloadButton) return;
+            const msRemaining = nextRefreshTime - Date.now();
+            let mm = '00', ss = '00';
+            if (msRemaining > 0) {
+                const totalSeconds = Math.floor(msRemaining / 1000);
+                const minutes = Math.floor(totalSeconds / 60);
+                const seconds = totalSeconds % 60;
+                mm = String(minutes).padStart(2, '0');
+                ss = String(seconds).padStart(2, '0');
+            }
+            reloadButton.innerHTML = `Reload (${mm}:${ss})`;
+        }
+
+        function startCountdownTimer() {
+            if (countdownIntervalId) clearInterval(countdownIntervalId);
+            updateCountdown();
+            countdownIntervalId = setInterval(updateCountdown, 1000);
+        }
+        
+        function startAutoRefresh() {
+            if (refreshIntervalId) clearInterval(refreshIntervalId);
+            nextRefreshTime = Date.now() + refreshIntervalMs;
+            refreshIntervalId = setInterval(() => {
+                console.log("Auto-refreshing data...");
+                fetchWeatherData();
+                nextRefreshTime = Date.now() + refreshIntervalMs;
+            }, refreshIntervalMs);
+        }
+
+        function handleReload() {
+            console.log("Manual refresh triggered...");
+            fetchWeatherData();
+            startAutoRefresh();
+            updateCountdown();
+        }
+
+        /**
+         * Handles adding an airport from the input.
+         */
+        function handleAddAirport(inputElement) {
+            const icao = inputElement.value.trim().toUpperCase();
+            
+            if (icao.length === 4 && !airportICAOs.includes(icao)) {
+                airportICAOs.push(icao);
+                inputElement.value = '';
+                console.log(`Added ${icao}. Refreshing data...`);
+                renderAirportTags(); // Re-render tags
+                handleReload(); // Re-fetch all data
+            } else if (airportICAOs.includes(icao)) {
+                console.warn(`${icao} is already in the list.`);
+                inputElement.value = '';
+            } else {
+                console.warn(`Invalid ICAO code: ${icao}`);
+            }
+        }
+
+        /**
+         * Handles removing an airport tag.
+         */
+        function handleRemoveAirport(icaoToRemove) {
+            const index = airportICAOs.indexOf(icaoToRemove);
+            if (index > -1) {
+                airportICAOs.splice(index, 1); // Remove from array
+                console.log(`Removed ${icaoToRemove}. Refreshing...`);
+                renderAirportTags(); // Re-render tags
+                fetchWeatherData(); // Re-fetch data (don't reset timer)
+            }
+        }
+
+        /**
+         * NEW: Renders the airport tags and the "add" input.
+         */
+        function renderAirportTags() {
+            tagsContainer.innerHTML = ''; // Clear existing tags
+
+            // Create a tag for each airport
+            airportICAOs.forEach(icao => {
+                const tag = document.createElement('div');
+                tag.className = 'airport-tag';
+                
+                const text = document.createElement('span');
+                text.textContent = icao;
+                
+                const removeBtn = document.createElement('span');
+                removeBtn.className = 'remove-tag';
+                removeBtn.textContent = 'X';
+                removeBtn.onclick = () => {
+                    handleRemoveAirport(icao);
+                };
+                
+                tag.appendChild(text);
+                tag.appendChild(removeBtn);
+                tagsContainer.appendChild(tag);
+            });
+
+            // Create and append the "ADD AIRPORT" input
+            const addInput = document.createElement('input');
+            addInput.type = 'text';
+            addInput.id = 'add-airport-input';
+            addInput.placeholder = 'ADD AIRPORT';
+            
+            addInput.addEventListener('keypress', (event) => {
+                if (event.key === 'Enter') {
+                    event.preventDefault();
+                    handleAddAirport(addInput);
+                }
+            });
+
+            tagsContainer.appendChild(addInput);
+        }
+
+
+        // ---------------------------------------------------------------
+        // 6. INITIALIZATION
+        // ---------------------------------------------------------------
+        
+        document.addEventListener('DOMContentLoaded', () => {
+            reloadButton = document.getElementById('reload-button');
+            reloadButton.addEventListener('click', handleReload);
+
+            // Initial render of tags and "add" input
+            renderAirportTags();
+
+            // Initial data load (will show "No airports" message)
+            fetchWeatherData();
+            
+            startAutoRefresh();
+            startCountdownTimer();
+        });
+
+    </script>
+
+</body>
+</html>
